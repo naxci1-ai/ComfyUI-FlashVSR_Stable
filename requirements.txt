@@ -13,3 +13,4 @@ flash-attn --no-build-isolation; platform_system!="Windows"
 psutil
 opencv-python>=4.8.1.78
 pyyaml
+gguf>=0.1.0
