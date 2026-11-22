@@ -142,7 +142,7 @@ class TestFlashVSRInitPipeDynamicFileSelector(unittest.TestCase):
         models_dir = "/mock/models"
         
         expected_path = os.path.join(models_dir, model, model_file)
-        self.assertEqual(expected_path, "/mock/models/FlashVSR-v1.1/my_model.gguf")
+        self.assertEqual(expected_path, os.path.join("/mock/models", "FlashVSR-v1.1", "my_model.gguf"))
     
     def test_fallback_to_default_model_file(self):
         """Test that init_pipeline falls back to default if model_file is None."""

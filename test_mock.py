@@ -4,6 +4,10 @@ import os
 import unittest
 from unittest.mock import MagicMock
 
+# Ensure this directory is first on sys.path so `import nodes` resolves to the
+# custom node, not ComfyUI's own nodes.py (python_embeded puts ComfyUI root on sys.path)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 # Mock ComfyUI modules
 sys.modules['folder_paths'] = MagicMock()
 sys.modules['folder_paths'].get_filename_list = MagicMock(return_value=[])
@@ -203,7 +207,8 @@ class TestFlashVSRNodes(unittest.TestCase):
                 width=64,
                 unload_dit=True,
                 force_offload=True,
-                enable_debug_logging=True
+                enable_debug_logging=True,
+                cfg_scale=1.0  # v1.3.0 asserts cfg_scale == 1.0 early in __call__
             )
         except Exception as e:
             # We expect it might fail due to tensor mismatches or other mocks,

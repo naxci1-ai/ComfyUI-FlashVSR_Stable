@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.4.0] - 2026-11-22
+
+### 🚀 New Features
+
+- **GGUF Model Support (integrated from `copilot/integrate-flashvsr-gguf`)**: FlashVSR models can now be loaded from `.gguf` files in addition to `.safetensors`.
+  - New `FlashVSR GGUF Loader` node: scans `models/FlashVSR*` directories, lists available `.gguf` files, falls back to alternate FlashVSR directories
+  - Automatic 5D tensor reshaping: GGUF stores flattened 5D weights (4D format limit); shapes are restored using `raw_shape` metadata (`src/models/tensor_utils.py`)
+  - `init_pipeline` now accepts a dynamic `model_file` selector listing both `.safetensors` and `.gguf` files
+  - `src/models/utils.py` loads `.gguf` state dicts (`gguf>=0.1.0` added to requirements) and `.gguf` is recognized in folder loading
+  - Fully compatible with v1.3.0 `model_paths.yaml` custom model directories
+
+### 🐛 Bug Fixes
+
+- `src/models/utils.py`: `gguf` is now imported at module level (with graceful fallback) so the loader fails with a clear message instead of an import-time patch error
+- `flashvsr_gguf_node.py` / tests: fixed Windows path handling and import issues found by the test suite (`torch.nn`/`torchvision`/`flash_attn` stubs, separator-safe path assertions) — all 58 tests pass
+- Test suite restored to green: `test_mock` (16), `test_gguf_loader` (24), `test_gguf_path_fix` (9), `test_init_pipe_dynamic_selector` (9)
+
 ## [1.3.0] - 2026-02-03
 
 ### 🚀 New Features

@@ -25,6 +25,17 @@ sys.modules['torch'].float16 = "float16"
 sys.modules['torch'].bfloat16 = "bfloat16"
 sys.modules['torch'].cuda = MagicMock()
 sys.modules['torch'].cuda.is_available = MagicMock(return_value=False)
+# Submodule imports (e.g. `import torch.nn.functional`) need explicit stubs,
+# otherwise Python tries to import them as real submodules of the MagicMock
+sys.modules['torch.nn'] = MagicMock()
+sys.modules['torch.nn.functional'] = MagicMock()
+# Heavy attention deps that src/models/wan_video_dit.py imports unconditionally
+# (same stubbing as test_mock.py; their CUDA extensions don't load in test envs)
+sys.modules['flash_attn'] = MagicMock()
+sys.modules['sageattention'] = MagicMock()
+# torchvision needs real torch internals; stub it since torch itself is mocked
+sys.modules['torchvision'] = MagicMock()
+sys.modules['torchvision.transforms'] = MagicMock()
 
 
 class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
@@ -56,21 +67,21 @@ class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
         """Test that INPUT_TYPES scans FlashVSR model directories for GGUF files."""
         with patch('os.path.exists') as mock_exists, \
              patch('os.listdir') as mock_listdir:
-            
-            # Mock directory structure
+
+            # Mock directory structure (normpath so this works with Windows separators)
             def exists_side_effect(path):
-                return path in [
-                    "/mock/models/FlashVSR",
-                    "/mock/models/FlashVSR-v1.1"
+                return os.path.normpath(path) in [
+                    os.path.normpath("/mock/models/FlashVSR"),
+                    os.path.normpath("/mock/models/FlashVSR-v1.1")
                 ]
-            
+
             mock_exists.side_effect = exists_side_effect
-            
+
             # Mock file listings
             def listdir_side_effect(path):
-                if path == "/mock/models/FlashVSR":
+                if os.path.normpath(path) == os.path.normpath("/mock/models/FlashVSR"):
                     return ["model1.gguf", "config.json"]
-                elif path == "/mock/models/FlashVSR-v1.1":
+                elif os.path.normpath(path) == os.path.normpath("/mock/models/FlashVSR-v1.1"):
                     return ["model2.gguf", "diffusion_model.safetensors"]
                 return []
             
@@ -130,7 +141,7 @@ class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
             pass
         
         # Verify path construction - should use models_dir + model_name
-        expected_path = "/mock/models/FlashVSR-v1.1/test.gguf"
+        expected_path = os.path.join("/mock/models", "FlashVSR-v1.1", "test.gguf")
         mock_exists.assert_any_call(expected_path)
     
     @patch('os.path.exists')
@@ -140,9 +151,9 @@ class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
         
         # Mock: file not in FlashVSR-v1.1 but exists in FlashVSR
         def exists_side_effect(path):
-            if "FlashVSR-v1.1" in path:
+            if os.path.normpath("FlashVSR-v1.1") in os.path.normpath(path):
                 return False
-            elif "FlashVSR/test.gguf" in path:
+            elif os.path.normpath("FlashVSR/test.gguf") in os.path.normpath(path):
                 return True
             return False
         
@@ -161,9 +172,13 @@ class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
             # Should find file in alternate directory
             loader.load_gguf_model("FlashVSR-v1.1", "test.gguf", "auto")
             
-            # Verify it checked the alternate path
-            alternate_path = "/mock/models/FlashVSR/test.gguf"
-            self.assertTrue(any(alternate_path in str(call) for call in mock_exists.call_args_list))
+            # Verify it checked the alternate path (compare args directly:
+            # str(call) repr-escapes backslashes, which breaks substring checks on Windows)
+            alternate_path = os.path.join("/mock/models", "FlashVSR", "test.gguf")
+            self.assertTrue(any(
+                os.path.normpath(alternate_path) == os.path.normpath(c[0][0])
+                for c in mock_exists.call_args_list
+            ))
     
     @patch('os.path.exists')
     def test_load_gguf_raises_error_if_not_found(self, mock_exists):
@@ -212,9 +227,9 @@ class TestPathIntegration(unittest.TestCase):
         
         model_name = "FlashVSR-v1.1"
         expected_path = os.path.join(folder_paths.models_dir, model_name)
-        
+
         # Verify our implementation uses same pattern
-        self.assertEqual(expected_path, "/test/models/FlashVSR-v1.1")
+        self.assertEqual(expected_path, os.path.join("/test/models", "FlashVSR-v1.1"))
 
 
 if __name__ == '__main__':

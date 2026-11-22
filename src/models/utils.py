@@ -8,6 +8,11 @@ from tqdm import tqdm
 import time
 import hashlib
 
+try:
+    import gguf
+except ImportError:  # gguf is optional; load_state_dict_from_gguf() raises a clear error when missing
+    gguf = None
+
 CACHE_T = 2
 
 @contextmanager
@@ -115,14 +120,12 @@ def load_state_dict_from_gguf(file_path, torch_dtype=None):
     Returns:
         Dictionary mapping tensor names to tensors
     """
-    try:
-        import gguf
-    except ImportError:
+    if gguf is None:
         raise ImportError(
             "gguf library is required to load GGUF files. "
             "Install it with: pip install gguf"
         )
-    
+
     from .tensor_utils import process_gguf_tensor
     
     print(f"Loading GGUF file: {file_path}")
