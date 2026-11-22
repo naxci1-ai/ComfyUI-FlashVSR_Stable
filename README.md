@@ -9,7 +9,7 @@ Run FlashVSR on 8GB-24GB+ GPUs without artifacts. Features intelligent resource 
 
 ---
 
-Registry Link: https://registry.comfy.org/publishers/naxci1/nodes/ComfyUI-FlashVSR_Stable
+Registry Link: https://registry.comfy.org/publishers/naxci1-new/nodes/ComfyUI-FlashVSR_Stable
 
 ---
 
@@ -288,7 +288,7 @@ All arguments map 1:1 with ComfyUI node inputs. Run `python cli_main.py --help` 
 
 ```bash
 cd ComfyUI/custom_nodes
-git clone https://github.com/naxci1/ComfyUI-FlashVSR_Stable.git
+git clone https://github.com/naxci1-new/ComfyUI-FlashVSR_Stable.git
 python -m pip install -r ComfyUI-FlashVSR_Stable/requirements.txt
 ```
 

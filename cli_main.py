@@ -52,7 +52,7 @@ Examples:
         --vae_model LightVAE_W2.1 --tiled_vae --tiled_dit \\
         --frame_chunk_size 20 --resize_factor 0.5
 
-For more information, visit: https://github.com/naxci1/ComfyUI-FlashVSR_Stable
+For more information, visit: https://github.com/naxci1-new/ComfyUI-FlashVSR_Stable
 """
     )
 
