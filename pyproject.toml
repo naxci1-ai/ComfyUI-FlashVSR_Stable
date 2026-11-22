@@ -1,5 +1,5 @@
 [project]
-name = "ComfyUI-FlashVSR_Stable"
+name = "ComfyUI-FlashVSR_StableV2"
 description = "ComfyUI-FlashVSR_Stable official ComfyUI integration: High-performance Video Super Resolution for ComfyUI with VRAM optimization."
 version = "1.5.0"
 authors = [
