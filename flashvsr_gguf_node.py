@@ -11,12 +11,117 @@ import os
 import torch
 import folder_paths
 
+# Auto-download source for GGUF models: the user's own HuggingFace repo,
+# stored as a dataset repo. The GGUF Loader offers this file in the dropdown
+# and downloads it on execution when it is missing locally.
+GGUF_HF_REPO = "Nexus24/FlashVSR"
+GGUF_HF_FILENAME = "FlashVSR_v1.1_Q8.gguf"
+# Exact size of FlashVSR_v1.1_Q8.gguf on HuggingFace (verified via HF API, 2026-11-22).
+# Used for safe-download integrity checking; only enforced for this known file.
+GGUF_HF_EXPECTED_SIZE = 2838044704
+GGUF_MAGIC = b"GGUF"
+GGUF_DOWNLOAD_RETRIES = 3
+
 try:
     from .src.models.utils import load_state_dict
     from .src.models.model_manager import ModelManager
 except ImportError:
     from src.models.utils import load_state_dict
     from src.models.model_manager import ModelManager
+
+
+def verify_gguf_file(path, expected_size=None):
+    """
+    Verify a GGUF file is intact before trusting it.
+
+    Checks (when applicable):
+      1. exact file size against the known-good HuggingFace size (no truncated downloads)
+      2. GGUF magic header in the first 4 bytes (not an HTML error page / partial junk)
+
+    Returns (ok: bool, reason: str).
+    """
+    try:
+        actual_size = os.path.getsize(path)
+    except OSError as e:
+        return False, f"cannot stat file: {e}"
+
+    if expected_size is not None and actual_size != expected_size:
+        return False, f"size mismatch: got {actual_size} bytes, expected {expected_size} (truncated or corrupt download?)"
+
+    try:
+        with open(path, "rb") as f:
+            magic = f.read(4)
+    except OSError as e:
+        return False, f"cannot read file: {e}"
+
+    if magic != GGUF_MAGIC:
+        return False, f"not a valid GGUF file (header magic is {magic!r}, expected {GGUF_MAGIC!r})"
+
+    return True, "ok"
+
+
+def download_gguf_from_hf(model_path, filename=GGUF_HF_FILENAME):
+    """
+    Safely download a FlashVSR GGUF from the user's HuggingFace repo into model_path.
+
+    Safety measures:
+      - resumes interrupted downloads (hf_hub_download keeps .incomplete parts)
+      - retries up to GGUF_DOWNLOAD_RETRIES times on network/verification failures
+      - verifies every result: exact expected size (for the known file) + GGUF magic header
+      - removes corrupt/partial files before re-downloading
+      - reuses an already-present file only if it passes verification
+
+    Returns the local path of the verified file; raises RuntimeError on failure.
+    """
+    from huggingface_hub import hf_hub_download
+
+    expected_size = GGUF_HF_EXPECTED_SIZE if filename == GGUF_HF_FILENAME else None
+    target = os.path.join(model_path, filename)
+    os.makedirs(model_path, exist_ok=True)
+
+    # An existing file is only reused if it passes verification; otherwise
+    # a previously corrupt/finished download would be trusted forever.
+    if os.path.exists(target):
+        ok, reason = verify_gguf_file(target, expected_size)
+        if ok:
+            print(f"✅ GGUF already present and verified ({os.path.getsize(target)} bytes): {target}")
+            return target
+        print(f"⚠️ Existing GGUF failed verification ({reason}) — removing and re-downloading")
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+
+    last_error = None
+    for attempt in range(1, GGUF_DOWNLOAD_RETRIES + 1):
+        try:
+            print(f"⬇️ Downloading {filename} from HuggingFace ({GGUF_HF_REPO}) — attempt {attempt}/{GGUF_DOWNLOAD_RETRIES}...")
+            local_path = hf_hub_download(
+                repo_id=GGUF_HF_REPO,
+                filename=filename,
+                repo_type="dataset",
+                local_dir=model_path,
+            )
+            ok, reason = verify_gguf_file(local_path, expected_size)
+            if ok:
+                print(f"✅ Downloaded and verified GGUF ({os.path.getsize(local_path)} bytes): {local_path}")
+                return local_path
+            last_error = reason
+            print(f"⚠️ Downloaded file failed verification: {reason}")
+            try:
+                os.remove(local_path)  # discard corrupt file so the retry starts clean
+            except OSError:
+                pass
+        except Exception as e:
+            last_error = str(e)
+            print(f"⚠️ Download attempt {attempt} failed: {e}")
+
+    raise RuntimeError(
+        f"Safe download of {filename} failed after {GGUF_DOWNLOAD_RETRIES} attempts.\n"
+        f"Last error: {last_error}\n"
+        f"Source: https://huggingface.co/datasets/{GGUF_HF_REPO}/blob/main/{filename}\n"
+        f"You can also download it manually and place it in: {model_path}"
+    )
 
 
 class FlashVSR_GGUF_Loader:
@@ -49,7 +154,10 @@ class FlashVSR_GGUF_Loader:
             pass
         
         if not gguf_files:
-            gguf_files = ["No GGUF files found"]
+            # Nothing local yet — offer the auto-downloadable GGUF from HuggingFace
+            gguf_files = [GGUF_HF_FILENAME]
+        elif GGUF_HF_FILENAME not in gguf_files:
+            gguf_files.append(GGUF_HF_FILENAME)
         
         return {
             "required": {
@@ -95,19 +203,34 @@ class FlashVSR_GGUF_Loader:
         if not os.path.exists(file_path):
             # Fall back to checking other model directories
             alternate_models = ["FlashVSR", "FlashVSR-v1.1"]
+            found_alternate = False
             for alt_model in alternate_models:
                 if alt_model != model_name:
                     alt_path = os.path.join(folder_paths.models_dir, alt_model, gguf_file)
                     if os.path.exists(alt_path):
                         file_path = alt_path
                         print(f"⚠️ Found GGUF file in {alt_model} instead of {model_name}")
+                        found_alternate = True
                         break
-            else:
-                raise FileNotFoundError(
-                    f"GGUF file not found: {gguf_file}\n"
-                    f"Expected location: {file_path}\n"
-                    f"Please place GGUF files in: {model_path}"
-                )
+            if not found_alternate:
+                # Last resort: auto-download the known GGUF from the user's HuggingFace repo
+                if gguf_file == GGUF_HF_FILENAME:
+                    try:
+                        file_path = download_gguf_from_hf(model_path, gguf_file)
+                    except Exception as e:
+                        raise FileNotFoundError(
+                            f"GGUF file not found locally and auto-download failed: {gguf_file}\n"
+                            f"Expected location: {os.path.join(model_path, gguf_file)}\n"
+                            f"HuggingFace source: {GGUF_HF_REPO} (dataset repo)\n"
+                            f"Download error: {e}"
+                        )
+                else:
+                    raise FileNotFoundError(
+                        f"GGUF file not found: {gguf_file}\n"
+                        f"Expected location: {file_path}\n"
+                        f"Please place GGUF files in: {model_path}\n"
+                        f"(auto-download is only available for {GGUF_HF_FILENAME} from {GGUF_HF_REPO})"
+                    )
         
         print(f"📂 Model directory: {model_path}")
         print(f"📄 Loading GGUF file: {file_path}")

@@ -798,7 +798,21 @@ def init_pipeline(model, mode, device, dtype, vae_model="Wan2.1", model_file=Non
     
     ckpt_path = os.path.join(model_path, model_file)
     if not os.path.exists(ckpt_path):
-        raise RuntimeError(f'Selected model file does not exist: "{ckpt_path}"\nPlease ensure the file is in the model directory.')
+        if ckpt_path.endswith(".gguf"):
+            # GGUF quantizations are hosted in the user's own HuggingFace repo;
+            # download_gguf_from_hf does safe download: resume, retries,
+            # exact-size + GGUF magic header verification
+            try:
+                from flashvsr_gguf_node import download_gguf_from_hf
+                downloaded = download_gguf_from_hf(model_path, os.path.basename(model_file))
+                log(f"Downloaded GGUF model from HuggingFace (Nexus24/FlashVSR): {downloaded}", message_type='info', icon="⬇️")
+            except Exception as e:
+                raise RuntimeError(
+                    f'Selected GGUF model file does not exist: "{ckpt_path}"\n'
+                    f'Safe auto-download from HuggingFace (Nexus24/FlashVSR) failed: {e}'
+                )
+        else:
+            raise RuntimeError(f'Selected model file does not exist: "{ckpt_path}"\nPlease ensure the file is in the model directory.')
     
     # Detect file type and log
     is_gguf = ckpt_path.endswith(".gguf")

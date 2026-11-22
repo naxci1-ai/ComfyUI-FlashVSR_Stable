@@ -95,9 +95,11 @@ class TestFlashVSRGGUFLoaderPathFix(unittest.TestCase):
             gguf_files = input_types['required']['gguf_file'][0]
             self.assertIn('model1.gguf', gguf_files)
             self.assertIn('model2.gguf', gguf_files)
-            
-            # Verify no duplicates
-            self.assertEqual(len(gguf_files), 2)
+
+            # Verify no duplicates: 2 local GGUF files + the auto-downloadable
+            # FlashVSR_v1.1_Q8.gguf from the HuggingFace repo (Nexus24/FlashVSR)
+            self.assertIn('FlashVSR_v1.1_Q8.gguf', gguf_files)
+            self.assertEqual(len(gguf_files), 3)
     
     def test_load_gguf_model_signature(self):
         """Test that load_gguf_model now accepts model_name parameter."""

@@ -312,6 +312,83 @@ class TestIntegration(unittest.TestCase):
                 self.assertEqual(processed.shape, torch.Size([1536, 16, 1, 2, 2]))
 
 
+class TestSafeGGUFDownload(unittest.TestCase):
+    """Tests for the safe (verified, retrying) GGUF download from HuggingFace."""
+
+    def _make_gguf_file(self, path, size=16):
+        """Write a minimal file with a valid GGUF magic header."""
+        with open(path, "wb") as f:
+            f.write(b"GGUF" + b"\x00" * (size - 4))
+        return path
+
+    def test_verify_accepts_valid_gguf(self):
+        from flashvsr_gguf_node import verify_gguf_file
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._make_gguf_file(os.path.join(tmp, "m.gguf"), size=16)
+            ok, reason = verify_gguf_file(p, expected_size=16)
+            self.assertTrue(ok, reason)
+            ok, _ = verify_gguf_file(p, expected_size=None)
+            self.assertTrue(ok)
+
+    def test_verify_rejects_wrong_size(self):
+        from flashvsr_gguf_node import verify_gguf_file
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._make_gguf_file(os.path.join(tmp, "m.gguf"), size=16)
+            ok, reason = verify_gguf_file(p, expected_size=999999)
+            self.assertFalse(ok)
+            self.assertIn("size mismatch", reason)
+
+    def test_verify_rejects_bad_magic(self):
+        from flashvsr_gguf_node import verify_gguf_file
+        with tempfile.TemporaryDirectory() as tmp:
+            p = os.path.join(tmp, "m.gguf")
+            with open(p, "wb") as f:
+                f.write(b"<html>error page</html>")  # e.g. an HTML error page saved as the model
+            ok, reason = verify_gguf_file(p, expected_size=None)
+            self.assertFalse(ok)
+            self.assertIn("not a valid GGUF", reason)
+
+    def test_download_reuses_verified_existing_file(self):
+        import flashvsr_gguf_node
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('huggingface_hub.hf_hub_download') as mock_dl:
+            target = self._make_gguf_file(os.path.join(tmp, "FlashVSR_v1.1_Q8.gguf"), size=16)
+            with patch.object(flashvsr_gguf_node, 'GGUF_HF_EXPECTED_SIZE', 16):
+                result = flashvsr_gguf_node.download_gguf_from_hf(tmp)
+            self.assertEqual(os.path.normpath(result), os.path.normpath(target))
+            mock_dl.assert_not_called()  # valid file reused, no network call
+
+    def test_download_removes_corrupt_file_and_fails_after_retries(self):
+        import flashvsr_gguf_node
+        attempts = []
+        def fake_download(**kwargs):
+            attempts.append(kwargs['filename'])
+            p = os.path.join(kwargs['local_dir'], kwargs['filename'])
+            with open(p, "wb") as f:
+                f.write(b"corrupt junk")  # fails GGUF magic verification
+            return p
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('huggingface_hub.hf_hub_download', side_effect=fake_download):
+            with patch.object(flashvsr_gguf_node, 'GGUF_HF_EXPECTED_SIZE', None), \
+                 self.assertRaises(RuntimeError) as ctx:
+                flashvsr_gguf_node.download_gguf_from_hf(tmp, "FlashVSR_v1.1_Q8.gguf")
+            self.assertEqual(len(attempts), flashvsr_gguf_node.GGUF_DOWNLOAD_RETRIES)
+            self.assertIn("failed after", str(ctx.exception))
+
+    def test_download_success_after_verification(self):
+        import flashvsr_gguf_node
+        def fake_download(**kwargs):
+            p = os.path.join(kwargs['local_dir'], kwargs['filename'])
+            with open(p, "wb") as f:
+                f.write(b"GGUF" + b"\x00" * 12)
+            return p
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('huggingface_hub.hf_hub_download', side_effect=fake_download):
+            with patch.object(flashvsr_gguf_node, 'GGUF_HF_EXPECTED_SIZE', 16):
+                result = flashvsr_gguf_node.download_gguf_from_hf(tmp, "FlashVSR_v1.1_Q8.gguf")
+            self.assertTrue(os.path.exists(result))
+
+
 if __name__ == '__main__':
     # Run tests with verbose output
     unittest.main(verbosity=2)

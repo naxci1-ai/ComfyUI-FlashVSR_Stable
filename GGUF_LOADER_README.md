@@ -68,6 +68,23 @@ ComfyUI/models/checkpoints/your_model.gguf
    - `bfloat16` - BFloat16 (best for RTX 3000+)
 4. Connect the output to FlashVSR pipeline nodes
 
+### ⬇️ Auto-Download from HuggingFace (Safe Download)
+
+If the selected GGUF is not on disk, the node downloads it automatically from the
+author's HuggingFace repo (`Nexus24/FlashVSR`, dataset repo):
+
+- **File**: `FlashVSR_v1.1_Q8.gguf` (~2.64 GB) → saved to `models/FlashVSR-v1.1/`
+- Safe-download measures:
+  - **Resume**: interrupted downloads continue from where they stopped (`.incomplete` parts)
+  - **Retries**: up to 3 attempts on network or verification failures
+  - **Size verification**: the downloaded file must match the exact known-good size (2,838,044,704 bytes) — truncated downloads are rejected
+  - **GGUF magic check**: the first 4 bytes must be a valid GGUF header (catches HTML error pages saved as the model)
+  - **Corrupt-file cleanup**: a file that fails verification is deleted before the next attempt
+  - A file already on disk is reused only if it passes the same verification
+
+Manual alternative: download [FlashVSR_v1.1_Q8.gguf](https://huggingface.co/datasets/Nexus24/FlashVSR/blob/main/FlashVSR_v1.1_Q8.gguf)
+yourself and place it in `ComfyUI/models/FlashVSR-v1.1/`.
+
 ### Node Outputs
 
 - **model_manager** - ModelManager instance containing the loaded model

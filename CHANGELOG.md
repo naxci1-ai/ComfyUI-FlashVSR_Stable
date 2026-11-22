@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.5.0] - 2026-11-22
+
+### 🚀 New Features
+
+- **Safe GGUF Auto-Download from HuggingFace**: selecting `FlashVSR_v1.1_Q8.gguf` now downloads it automatically from the author's repo (`Nexus24/FlashVSR`, ~2.64 GB) into `models/FlashVSR-v1.1/` when missing.
+  - **Safe-download guarantees**: resume of interrupted downloads, up to 3 retries, exact expected-size verification (2,838,044,704 bytes) and GGUF magic-header check on every download, corrupt/partial files are removed before retrying
+  - Existing files are reused only after passing the same verification
+  - Offered directly in the GGUF Loader dropdown (and as a safety net in the main pipeline's model-file selector)
+
 ## [1.4.0] - 2026-11-22
 
 ### 🚀 New Features
