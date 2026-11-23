@@ -300,6 +300,11 @@ python -m pip install -r ComfyUI-FlashVSR_Stable/requirements.txt
 > python -m pip install -U triton<3.3.0
 > ```
 
+> 💡 **flash-attn (Linux only, optional)**: the node works without it (`sdpa` / `sparse_sage_attention` modes). If its pip build fails, install it manually:
+> ```bash
+> python -m pip install flash-attn --no-build-isolation
+> ```
+
 ### Step 2: Download Models
 
 Download the `FlashVSR` folder from [HuggingFace](https://huggingface.co/JunhaoZhuang/FlashVSR-v1.1):

@@ -9,7 +9,10 @@ huggingface_hub
 triton; platform_system!="Windows"
 triton-windows; platform_system=="Windows"
 sageattention
-flash-attn --no-build-isolation; platform_system!="Windows"
+# flash-attn (optional, non-Windows only) needs build flags, which are CLI-only and
+# cannot live inside requirements.txt. If its build fails, install it manually:
+#   pip install flash-attn --no-build-isolation
+flash-attn; platform_system!="Windows"
 psutil
 opencv-python>=4.8.1.78
 pyyaml

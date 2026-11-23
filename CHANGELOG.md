@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [1.5.1] - 2026-11-23
+
+### 🐛 Bug Fixes
+
+- **Fixed installation failure on ComfyUI portable** (issue #1): `requirements.txt` contained `flash-attn --no-build-isolation; platform_system!="Windows"`, which is invalid pip requirements-file syntax (that flag is CLI-only). Pip rejected the whole file on every platform, even though Windows should skip the line.
+  - Now the line is valid (`flash-attn; platform_system!="Windows"`), so Windows installations skip flash-attn entirely and proceed
+  - Manual install instructions for Linux users (if the flash-attn build fails) added to `requirements.txt` comments and README
+
 ## [1.5.0] - 2026-11-22
 
 ### 🚀 New Features
